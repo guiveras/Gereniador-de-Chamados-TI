@@ -1,0 +1,24 @@
+{% extends 'app_tickets/base.html' %} 
+{% block content %}
+    <div class="mt-4">
+        <h2>Lista de Chamados</h2>
+        
+        <a href="{% url 'app_tickets:ticket_create' %}" class="btn btn-success mb-3">Abrir Novo Chamado</a>
+        
+        <ul class="list-group">
+            {% for ticket in tickets %}
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <div>
+                        <a href="{% url 'app_tickets:ticket_detail' ticket.pk %}">
+                            <strong>{{ ticket.title }}</strong>
+                        </a>
+                        <small class="text-muted ms-3">Prioridade: {{ ticket.get_priority_display }}</small>
+                    </div>
+                    <span class="badge bg-secondary">{{ ticket.get_status_display }}</span>
+                </li>
+            {% empty %}
+                <li class="list-group-item alert alert-info">Nenhum chamado registrado.</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endblock content %}

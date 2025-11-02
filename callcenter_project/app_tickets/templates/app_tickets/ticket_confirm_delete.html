@@ -1,0 +1,15 @@
+{% extends 'app_tickets/base.html' %} 
+
+{% block content %}
+    <div class="alert alert-danger" role="alert">
+        <h4 class="alert-heading">Confirmar Exclusão</h4>
+        <p>Você tem certeza que deseja **EXCLUIR PERMANENTEMENTE** o chamado:</p>
+        <p class="lead">"{{ ticket.title }}"?</p>
+        <hr>
+        <form method="post">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-danger">Sim, Excluir</button>
+            <a href="{% url 'app_tickets:ticket_detail' ticket.pk %}" class="btn btn-secondary">Cancelar</a>
+        </form>
+    </div>
+{% endblock content %}

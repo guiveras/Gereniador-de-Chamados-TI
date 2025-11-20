@@ -1,7 +1,17 @@
-# app_tickets/models.py
-
 from django.db import models
 from django.contrib.auth.models import User
+from django.urls import reverse
+
+# --- NOVO: MÓDULO DE CATEGORIAS/SETORES ---
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True, verbose_name="Nome da Categoria")
+
+    class Meta:
+        verbose_name = "Categoria"
+        verbose_name_plural = "Categorias"
+
+    def __str__(self):
+        return self.name
 
 # --- MODELO PRINCIPAL: TICKET (CHAMADO) ---
 class Ticket(models.Model):
@@ -29,6 +39,10 @@ class Ticket(models.Model):
     description = models.TextField(verbose_name="Descrição")
     priority = models.CharField(max_length=10, choices=PRIORITY_CHOICES, default=PRIORITY_MEDIUM, verbose_name="Prioridade")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_OPEN, verbose_name="Status")
+    
+    # NOVO CAMPO: Categoria
+    category = models.ForeignKey(Category, related_name='tickets', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Setor/Categoria")
+    
     created_by = models.ForeignKey(User, related_name='created_tickets', on_delete=models.CASCADE, verbose_name="Criado por")
     assigned_to = models.ForeignKey(User, related_name='assigned_tickets', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Responsável")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Criado em")
@@ -43,18 +57,17 @@ class Ticket(models.Model):
 
     def save(self, *args, **kwargs):
         old_ticket = None
-        # Tenta carregar o objeto antigo se estiver sendo atualizado
         if self.pk:
             try:
                 old_ticket = Ticket.objects.get(pk=self.pk)
             except Ticket.DoesNotExist:
                 pass 
 
-        super().save(*args, **kwargs) # Salva o Ticket (é crucial salvar antes de criar o histórico)
+        super().save(*args, **kwargs)
 
         changed_by_user = kwargs.get('changed_by')
 
-        # --- Lógica de Histórico de Status ---
+        # Lógica de Histórico de Status
         if old_ticket and old_ticket.status != self.status:
             StatusHistory.objects.create(
                 ticket=self,
@@ -63,7 +76,7 @@ class Ticket(models.Model):
                 changed_by=changed_by_user
             )
         
-        # --- Lógica de Histórico de Responsável ---
+        # Lógica de Histórico de Responsável
         if old_ticket and old_ticket.assigned_to != self.assigned_to:
             AssignmentHistory.objects.create(
                 ticket=self,
@@ -71,8 +84,25 @@ class Ticket(models.Model):
                 new_assigned=self.assigned_to,
                 changed_by=changed_by_user
             )
+    
+    def get_absolute_url(self):
+        return reverse('app_tickets:ticket_detail', kwargs={'pk': self.pk})
 
-# --- MODELO: COMMENT (COMENTÁRIO) ---
+# --- NOVO: MÓDULO DE ANEXOS ---
+class Attachment(models.Model):
+    ticket = models.ForeignKey(Ticket, related_name='attachments', on_delete=models.CASCADE)
+    file = models.FileField(upload_to='attachments/', verbose_name="Arquivo")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Enviado por")
+
+    class Meta:
+        verbose_name = "Anexo"
+        verbose_name_plural = "Anexos"
+
+    def __str__(self):
+        return f"Anexo para {self.ticket.title}"
+
+# --- MODELOS DE HISTÓRICO (Com tradução) ---
 class Comment(models.Model):
     ticket = models.ForeignKey(Ticket, related_name='comments', on_delete=models.CASCADE, verbose_name="Chamado")
     author = models.ForeignKey(User, on_delete=models.CASCADE, verbose_name="Autor")
@@ -83,10 +113,6 @@ class Comment(models.Model):
         verbose_name = "Comentário"
         verbose_name_plural = "Comentários"
 
-    def __str__(self):
-        return f"Comentário de {self.author} em {self.ticket}"
-
-# --- MODELO: STATUS HISTORY (HISTÓRICO DE STATUS) ---
 class StatusHistory(models.Model):
     ticket = models.ForeignKey(Ticket, related_name='history', on_delete=models.CASCADE, verbose_name="Chamado")
     old_status = models.CharField(max_length=20, choices=Ticket.STATUS_CHOICES, verbose_name="Status Anterior")
@@ -98,10 +124,6 @@ class StatusHistory(models.Model):
         verbose_name = "Histórico de Status"
         verbose_name_plural = "Históricos de Status"
 
-    def __str__(self):
-        return f"Status: {self.ticket.title}: {self.old_status} → {self.new_status}"
-
-# --- MODELO: ASSIGNMENT HISTORY (HISTÓRICO DE RESPONSÁVEL) ---
 class AssignmentHistory(models.Model):
     ticket = models.ForeignKey(Ticket, related_name='assignment_history', on_delete=models.CASCADE, verbose_name="Chamado")
     old_assigned = models.ForeignKey(User, related_name='old_assignments', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="Responsável Anterior")
@@ -112,6 +134,3 @@ class AssignmentHistory(models.Model):
     class Meta:
         verbose_name = "Histórico de Responsável"
         verbose_name_plural = "Históricos de Responsáveis"
-
-    def __str__(self):
-        return f"Responsável: {self.ticket.title}: {self.old_assigned} → {self.new_assigned}"

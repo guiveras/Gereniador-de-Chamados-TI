@@ -1,24 +1,106 @@
 {% extends 'app_tickets/base.html' %} 
+{% load static %}
+
 {% block content %}
-    <div class="mt-4">
-        <h2>Lista de Chamados</h2>
+<div class="container mt-4">
+    <h2>{% if request.GET.status == 'closed' %}Histórico de Chamados Concluídos{% else %}Chamados Ativos{% endif %}</h2>
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <a href="{% url 'app_tickets:ticket_create' %}" class="btn btn-success">Abrir Novo Chamado</a>
         
-        <a href="{% url 'app_tickets:ticket_create' %}" class="btn btn-success mb-3">Abrir Novo Chamado</a>
-        
-        <ul class="list-group">
-            {% for ticket in tickets %}
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <div>
-                        <a href="{% url 'app_tickets:ticket_detail' ticket.pk %}">
-                            <strong>{{ ticket.title }}</strong>
-                        </a>
-                        <small class="text-muted ms-3">Prioridade: {{ ticket.get_priority_display }}</small>
-                    </div>
-                    <span class="badge bg-secondary">{{ ticket.get_status_display }}</span>
-                </li>
-            {% empty %}
-                <li class="list-group-item alert alert-info">Nenhum chamado registrado.</li>
-            {% endfor %}
-        </ul>
+        <!-- Botão para histórico de concluídos / Retorno para ativos -->
+        {% if request.GET.status == 'closed' %}
+            <a href="{% url 'app_tickets:ticket_list' %}" class="btn btn-outline-primary">Ver Chamados Ativos</a>
+        {% else %}
+            <a href="{% url 'app_tickets:ticket_closed' %}" class="btn btn-outline-info">Ver Histórico de Concluídos</a>
+        {% endif %}
     </div>
+
+    <!-- Barra de Pesquisa e Filtros (Layout Flexível) -->
+    <form method="GET" class="card p-3 shadow-sm mb-4">
+        <div class="d-flex flex-wrap gap-3">
+            <!-- Pesquisa (Barra de Pesquisa) -->
+            <input type="text" name="q" placeholder="Buscar por Título ou Descrição" class="form-control flex-grow-1" value="{{ request.GET.q|default:'' }}">
+            
+            <!-- Filtro de Ordenação (Data ou Prioridade) -->
+            <select name="sort" class="form-select flex-shrink-1" style="min-width: 150px;">
+                <option value="-priority" {% if request.GET.sort == '-priority' %}selected{% endif %}>Prioridade (Mais Alta)</option>
+                <option value="priority" {% if request.GET.sort == 'priority' %}selected{% endif %}>Prioridade (Mais Baixa)</option>
+                <option value="-created_at" {% if request.GET.sort == '-created_at' or not request.GET.sort %}selected{% endif %}>Data (Mais Recente)</option>
+                <option value="created_at" {% if request.GET.sort == 'created_at' %}selected{% endif %}>Data (Mais Antiga)</option>
+            </select>
+
+            <!-- Campo Hidden para manter o filtro de status (Ativos vs Concluídos) durante a busca -->
+            <input type="hidden" name="status" value="{{ request.GET.status|default:'active' }}">
+
+            <button type="submit" class="btn btn-primary">Filtrar/Buscar</button>
+            <a href="{% url 'app_tickets:ticket_list' %}" class="btn btn-outline-secondary">Limpar</a>
+        </div>
+    </form>
+
+    <!-- Exibição de Chamados em Cards (Melhora Visual) -->
+    <div class="row">
+        {% for ticket in tickets %}
+        <div class="col-md-6 col-lg-4 mb-4">
+            <div class="card shadow-sm h-100" style="border-left: 5px solid {% if ticket.priority == 'high' %}#ef4444{% elif ticket.priority == 'medium' %}#f97316{% else %}#10b981{% endif %};">
+                <div class="card-body">
+                    <h5 class="card-title">
+                        <a href="{% url 'app_tickets:ticket_detail' ticket.pk %}" class="text-decoration-none">{{ ticket.title }}</a>
+                    </h5>
+                    
+                    <p class="card-text text-muted small mb-1">
+                        Aberto em: {{ ticket.created_at|date:"d/m/Y H:i" }}
+                    </p>
+                    
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <!-- Prioridade com Ícone -->
+                        <span class="badge bg-{% if ticket.priority == 'high' %}danger{% elif ticket.priority == 'medium' %}warning{% else %}success{% endif %}">
+                            <i class="fa-solid fa-bell"></i> {{ ticket.get_priority_display }}
+                        </span>
+                        <!-- Responsável -->
+                        <span class="badge bg-secondary">
+                            <i class="fa-solid fa-person"></i> Resp: {{ ticket.assigned_to.username|default:"N/A" }}
+                        </span>
+                        <!-- Categoria/Setor -->
+                        <span class="badge bg-info">
+                            <i class="fa-solid fa-tag"></i> Setor: {{ ticket.category.name|default:"Geral" }}
+                        </span>
+                    </div>
+                    
+                    <p class="mt-3">Status Atual: 
+                        <span class="fw-bold text-{% if ticket.status == 'open' %}danger{% elif ticket.status == 'in_progress' %}warning{% else %}success{% endif %}">
+                            {{ ticket.get_status_display }}
+                        </span>
+                    </p>
+                    
+                    <!-- NOVO: BOTÃO DE EDIÇÃO RÁPIDA (Concluir/Resolver) -->
+                    {% if ticket.status != 'closed' %}
+                        <div class="mt-3 border-top pt-2">
+                            {% if ticket.status != 'resolved' %}
+                                <form method="post" action="{% url 'app_tickets:quick_resolve' ticket.pk %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-success">Concluir (Resolver)</button>
+                                </form>
+                            {% endif %}
+                            
+                            {% if ticket.status == 'resolved' %}
+                                <form method="post" action="{% url 'app_tickets:quick_close' ticket.pk %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-dark">Fechar</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="alert alert-info">
+                Nenhum chamado encontrado com os critérios de busca.
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
 {% endblock content %}
